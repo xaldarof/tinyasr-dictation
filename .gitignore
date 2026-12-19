@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+third_party/tinyasr/
+# Model binaries are downloaded and verified by scripts/download_models.py
+app/engine/models/*.tzf
+app/engine/models/*.onnx
+app/engine/models/*.tpar
+app/engine/native/*.dll

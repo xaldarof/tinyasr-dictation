@@ -1,0 +1,9 @@
+# Runtime
+numpy>=1.26
+PySide6>=6.6
+sounddevice>=0.4.6      # bundles PortAudio for Windows
+soundfile>=0.12         # WAV/FLAC reading for --transcribe and tests (optional at runtime)
+
+# Development / packaging
+pytest>=8
+pyinstaller>=6.3
