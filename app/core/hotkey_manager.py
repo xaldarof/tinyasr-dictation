@@ -10,31 +10,42 @@ the exact combination before the shell sees it (the key press is swallowed) and 
 Start menu does not open when Win is released. Injected input (e.g. our own Ctrl+V) is ignored by the hook.
 
 Everything runs on one dedicated thread with its own Win32 message loop; triggers are reported via a callback.
+
+macOS: ``app.core.hotkey_manager_mac`` (a Quartz event tap) provides ``HotkeyManager`` with the same interface.
+Shortcut specs are shared: "Win" / "Cmd" both mean the Command key there, and "Alt" / "Opt" the Option key.
 """
 
 from __future__ import annotations
 
 import ctypes
-import ctypes.wintypes as W
 import logging
 import queue
 import threading
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from app.utils import win32
-from app.utils.win32 import (
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, WM_APP, WM_HOTKEY, WM_KEYDOWN, WM_KEYUP, WM_QUIT,
-    WM_SYSKEYDOWN, WM_SYSKEYUP, user32,
-)
+from app.utils.paths import IS_MACOS, IS_WINDOWS
+
+if IS_WINDOWS:
+    import ctypes.wintypes as W
+
+    from app.utils import win32
+    from app.utils.win32 import (
+        MOD_NOREPEAT, WM_APP, WM_HOTKEY, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP, user32,
+    )
+
+    _WM_CMD = WM_APP + 1
+    _WM_HOOK_FIRE = WM_APP + 2
 
 log = logging.getLogger(__name__)
 
-_WM_CMD = WM_APP + 1
-_WM_HOOK_FIRE = WM_APP + 2
+# Modifier bits (the RegisterHotKey values; on macOS MOD_WIN is Command and MOD_ALT is Option).
+MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN = 0x1, 0x2, 0x4, 0x8
 
 _MOD_NAMES = {"ctrl": MOD_CONTROL, "control": MOD_CONTROL, "alt": MOD_ALT, "shift": MOD_SHIFT,
-              "win": MOD_WIN, "windows": MOD_WIN, "meta": MOD_WIN, "super": MOD_WIN}
+              "win": MOD_WIN, "windows": MOD_WIN, "meta": MOD_WIN, "super": MOD_WIN,
+              "opt": MOD_ALT, "option": MOD_ALT, "cmd": MOD_WIN, "command": MOD_WIN,
+              "⌃": MOD_CONTROL, "⌥": MOD_ALT, "⇧": MOD_SHIFT, "⌘": MOD_WIN}
 
 _KEY_NAMES: dict[str, int] = {
     "space": 0x20, "enter": 0x0D, "return": 0x0D, "esc": 0x1B, "escape": 0x1B, "tab": 0x09, "backspace": 0x08,
@@ -51,8 +62,8 @@ for _c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789":
 for _i in range(10):
     _KEY_NAMES[f"num{_i}"] = 0x60 + _i
 
-# Shortcuts Windows reserves (RegisterHotKey fails); used to explain conflicts to the user.
-KNOWN_SYSTEM_SHORTCUTS: dict[tuple[int, int], str] = {
+# Shortcuts the OS reserves (RegisterHotKey fails); used to explain conflicts to the user.
+_WINDOWS_SYSTEM_SHORTCUTS: dict[tuple[int, int], str] = {
     (MOD_CONTROL | MOD_WIN, 0x20): "Windows: switch to the previous input language",
     (MOD_CONTROL | MOD_WIN, 0x0D): "Windows: turn Narrator on/off",
     (MOD_CONTROL | MOD_WIN, ord("V")): "Windows: sound output quick settings",
@@ -66,7 +77,26 @@ KNOWN_SYSTEM_SHORTCUTS: dict[tuple[int, int], str] = {
     (MOD_ALT, 0x09): "Windows: switch windows (cannot be overridden)",
     (MOD_CONTROL | MOD_ALT, 0x2E): "Windows: security screen (cannot be overridden)",
 }
-UNOVERRIDABLE = {(MOD_WIN, ord("L")), (MOD_ALT, 0x09), (MOD_CONTROL | MOD_ALT, 0x2E)}
+_MACOS_SYSTEM_SHORTCUTS: dict[tuple[int, int], str] = {
+    (MOD_WIN, 0x20): "macOS: Spotlight",
+    (MOD_CONTROL, 0x20): "macOS: select the previous input source",
+    (MOD_CONTROL | MOD_ALT, 0x20): "macOS: select the next input source",
+    (MOD_CONTROL | MOD_WIN, 0x20): "macOS: Emoji & Symbols",
+    (MOD_WIN | MOD_ALT, 0x20): "macOS: Finder search window",
+    (MOD_WIN, 0x09): "macOS: switch apps (cannot be overridden)",
+    (MOD_WIN, ord("Q")): "macOS: quit the app (cannot be overridden)",
+    (MOD_CONTROL | MOD_WIN, ord("Q")): "macOS: lock the screen (cannot be overridden)",
+    (MOD_WIN, ord("V")): "macOS: paste",
+    (MOD_WIN, ord("C")): "macOS: copy",
+    (MOD_WIN, ord("X")): "macOS: cut",
+}
+if IS_MACOS:
+    KNOWN_SYSTEM_SHORTCUTS = _MACOS_SYSTEM_SHORTCUTS
+    UNOVERRIDABLE = {(MOD_WIN, 0x09), (MOD_WIN, ord("Q")), (MOD_CONTROL | MOD_WIN, ord("Q")), (MOD_WIN, ord("V")),
+                     (MOD_WIN, ord("C")), (MOD_WIN, ord("X"))}
+else:
+    KNOWN_SYSTEM_SHORTCUTS = _WINDOWS_SYSTEM_SHORTCUTS
+    UNOVERRIDABLE = {(MOD_WIN, ord("L")), (MOD_ALT, 0x09), (MOD_CONTROL | MOD_ALT, 0x2E)}
 
 
 class HotkeyParseError(ValueError):
@@ -105,16 +135,16 @@ def parse_hotkey(spec: str) -> Hotkey:
     return Hotkey(mods, key, format_hotkey(mods, key))
 
 
-def format_hotkey(mods: int, vk: int) -> str:
+def format_hotkey(mods: int, vk: int, mac: bool = IS_MACOS) -> str:
     names = []
     if mods & MOD_CONTROL:
         names.append("Ctrl")
     if mods & MOD_ALT:
-        names.append("Alt")
+        names.append("Opt" if mac else "Alt")
     if mods & MOD_SHIFT:
         names.append("Shift")
     if mods & MOD_WIN:
-        names.append("Win")
+        names.append("Cmd" if mac else "Win")
     rev = {0x20: "Space", 0x0D: "Enter", 0x1B: "Esc", 0x09: "Tab", 0x08: "Backspace", 0x2D: "Insert",
            0x2E: "Delete", 0x24: "Home", 0x23: "End", 0x21: "PgUp", 0x22: "PgDn", 0x25: "Left", 0x26: "Up",
            0x27: "Right", 0x28: "Down", 0x13: "Pause"}
@@ -141,7 +171,35 @@ class BindingStatus:
     message: str = ""     # explanation shown to the user (conflicts, overrides)
 
 
-class HotkeyManager:
+class HotkeyManagerBase:
+    """Shared by the Windows and macOS backends (subclasses implement register / unregister / close)."""
+
+    def register(self, action: str, spec: str, force_hook: bool = False) -> BindingStatus:
+        raise NotImplementedError
+
+    def unregister_all(self) -> None:
+        raise NotImplementedError
+
+    def set_bindings(self, bindings: dict[str, str]) -> list[BindingStatus]:
+        """Replace all bindings. Duplicates are reported as conflicts."""
+        self.unregister_all()
+        statuses, seen = [], {}
+        for action, spec in bindings.items():
+            try:
+                hk = parse_hotkey(spec)
+            except HotkeyParseError as e:
+                statuses.append(BindingStatus(action, None, False, message=str(e)))
+                continue
+            if hk.key in seen:
+                statuses.append(BindingStatus(action, hk, False,
+                                              message=f"{hk.text} is already used for “{seen[hk.key]}”"))
+                continue
+            seen[hk.key] = action
+            statuses.append(self.register(action, spec))
+        return statuses
+
+
+class Win32HotkeyManager(HotkeyManagerBase):
     def __init__(self, on_trigger: Callable[[str], None], allow_hook: bool = True, hook_ignores_injected: bool = True):
         self.on_trigger = on_trigger
         self.allow_hook = allow_hook
@@ -171,24 +229,6 @@ class HotkeyManager:
 
     def unregister_all(self) -> None:
         self._call("unregister_all")
-
-    def set_bindings(self, bindings: dict[str, str]) -> list[BindingStatus]:
-        """Replace all bindings. Duplicates are reported as conflicts."""
-        self.unregister_all()
-        statuses, seen = [], {}
-        for action, spec in bindings.items():
-            try:
-                hk = parse_hotkey(spec)
-            except HotkeyParseError as e:
-                statuses.append(BindingStatus(action, None, False, message=str(e)))
-                continue
-            if hk.key in seen:
-                statuses.append(BindingStatus(action, hk, False,
-                                              message=f"{hk.text} is already used for “{seen[hk.key]}”"))
-                continue
-            seen[hk.key] = action
-            statuses.append(self.register(action, spec))
-        return statuses
 
     def close(self) -> None:
         if self._tid:
@@ -339,3 +379,9 @@ class HotkeyManager:
         except Exception:  # never propagate into Windows
             log.exception("Keyboard hook error")
         return user32.CallNextHookEx(None, code, wparam, lparam)
+
+
+if IS_MACOS:
+    from app.core.hotkey_manager_mac import MacHotkeyManager as HotkeyManager  # noqa: E402,F401
+else:
+    HotkeyManager = Win32HotkeyManager

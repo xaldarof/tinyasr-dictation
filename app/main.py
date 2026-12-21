@@ -2,7 +2,7 @@
 
 Usage:
     python -m app.main               # start (tray + floating window)
-    python -m app.main --background  # start hidden in the tray (used by "start with Windows")
+    python -m app.main --background  # start hidden in the tray / menu bar (used by "start at sign-in")
     python -m app.main --transcribe file.wav [--lang uz-Cyrl]   # CLI: recognize a WAV and print the text
 """
 
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--output", metavar="TXT", help="with --transcribe: also write the text to this UTF-8 file")
     ap.add_argument("--input-wav", metavar="WAV", help=argparse.SUPPRESS)  # diagnostics: WAV instead of mic
     ap.add_argument("--autostart", choices=["on", "off"],
-                    help="enable/disable start with Windows, save the setting and exit (used by the installer)")
+                    help="enable/disable start at sign-in, save the setting and exit (used by the installer)")
     args = ap.parse_args(argv)
 
     cfg = Config.load()
@@ -95,11 +95,15 @@ def main(argv: list[str] | None = None) -> int:
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     qapp = QApplication(sys.argv[:1])
+    if paths.IS_MACOS:
+        from app.utils import macos
+
+        macos.set_accessory_app()  # menu bar app: no Dock icon; showing the overlay never activates the app
     qapp.setApplicationName(paths.APP_NAME)
     qapp.setQuitOnLastWindowClosed(False)  # keep running in the tray when windows close
 
     # ---- single instance: a second launch just shows the first instance's window ----
-    server_name = f"{paths.APP_ID}-{os.environ.get('USERNAME', 'user')}"
+    server_name = f"{paths.APP_ID}-{os.environ.get('USERNAME') or os.environ.get('USER') or 'user'}"
     sock = QLocalSocket()
     sock.connectToServer(server_name)
     if sock.waitForConnected(300):
@@ -114,7 +118,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from PySide6.QtWidgets import QSystemTrayIcon
     if not QSystemTrayIcon.isSystemTrayAvailable():
-        QMessageBox.critical(None, paths.APP_NAME, "The Windows system tray is not available.")
+        where = "macOS menu bar" if paths.IS_MACOS else "Windows system tray"
+        QMessageBox.critical(None, paths.APP_NAME, f"The {where} is not available.")
         return 1
 
     from app.application import Application

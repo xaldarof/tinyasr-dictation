@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
+import re
+import sys
+
 from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 ACCENT = "#4f8cff"
@@ -60,6 +63,28 @@ QToolTip {{ background: #22262e; color: #e6e9ef; border: 1px solid #353b48; padd
 """
 
 
+# The stylesheets are written for Windows (96 dpi: 10pt ≈ 13 px). Qt on macOS uses 72 dpi points (10pt = 10 px), so
+# scale point sizes there to keep the same layout, and use the system fonts.
+FONT_SCALE = 96 / 72 if sys.platform == "darwin" else 1.0
+
+
+def pt(size: float) -> float:
+    return round(size * FONT_SCALE * 2) / 2
+
+
+def _for_platform(css: str) -> str:
+    if sys.platform != "darwin":
+        return css
+    css = re.sub(r"(\d+(?:\.\d+)?)pt", lambda m: f"{pt(float(m.group(1))):g}pt", css)
+    css = css.replace("'Segoe UI Variable Text', 'Segoe UI'", "'.AppleSystemUIFont', 'Helvetica Neue'")
+    css = css.replace("'Segoe UI', 'Segoe UI Variable'", "'.AppleSystemUIFont', 'Helvetica Neue'")
+    return css.replace("'Cascadia Mono', Consolas, monospace", "Menlo, monospace")
+
+
+STYLESHEET = _for_platform(STYLESHEET)
+OVERLAY_STYLESHEET = _for_platform(OVERLAY_STYLESHEET)
+
+
 def mic_icon(color: str = ACCENT, size: int = 64, dot: str | None = None) -> QIcon:
     pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
@@ -87,3 +112,29 @@ def mic_icon(color: str = ACCENT, size: int = 64, dot: str | None = None) -> QIc
         p.drawEllipse(QRectF(42 * s, 42 * s, 20 * s, 20 * s))
     p.end()
     return QIcon(pm)
+
+
+def menubar_icon(size: int = 44) -> QIcon:
+    """macOS menu bar icon: a black microphone used as a template (the system tints it for light/dark mode)."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    s = size / 44.0
+    black = QColor("black")
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(black))
+    body = QPainterPath()
+    body.addRoundedRect(QRectF(16 * s, 4 * s, 12 * s, 22 * s), 6 * s, 6 * s)
+    p.drawPath(body)
+    pen = QPen(black, 3.2 * s)
+    pen.setCapStyle(Qt.RoundCap)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    p.drawArc(QRectF(10 * s, 12 * s, 24 * s, 21 * s), 200 * 16, 140 * 16)
+    p.drawLine(QPointF(22 * s, 33 * s), QPointF(22 * s, 39 * s))
+    p.drawLine(QPointF(16 * s, 39.5 * s), QPointF(28 * s, 39.5 * s))
+    p.end()
+    icon = QIcon(pm)
+    icon.setIsMask(True)
+    return icon

@@ -15,6 +15,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
+from app.utils.paths import IS_MACOS
 from app.utils.audio_utils import EnergyVAD, TARGET_RATE, level_0_1, prepare_for_engine, rms_dbfs
 
 log = logging.getLogger(__name__)
@@ -138,7 +139,8 @@ class AudioRecorder:
             raise AudioError("Already recording")
         dev = find_device(device_name)
         if dev is None:
-            raise NoMicrophoneError("No microphone detected. Connect a microphone and check Windows sound settings.")
+            raise NoMicrophoneError("No microphone detected. Connect a microphone and check the "
+                                    f"{'macOS' if IS_MACOS else 'Windows'} sound settings.")
         if device_name and dev.name != device_name:
             self.warnings = [f"Selected microphone “{device_name}” not found; using “{dev.name}”."]
             log.warning(self.warnings[0])
@@ -191,6 +193,9 @@ class AudioRecorder:
         msg = str(e) if e else "unknown error"
         low = msg.lower()
         if "access" in low or "denied" in low or "-9997" in low or "unanticipated host error" in low:
+            if IS_MACOS:
+                return ("Microphone access was denied or the device is busy. Allow TinyASR Dictation in System "
+                        f"Settings → Privacy & Security → Microphone. ({msg})")
             return ("Microphone access was denied or the device is busy. Check Windows Settings → Privacy & security "
                     f"→ Microphone → “Let desktop apps access your microphone”. ({msg})")
         if "invalid device" in low or "-9996" in low or "device unavailable" in low:
@@ -254,8 +259,11 @@ class AudioRecorder:
         raw = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
         self._level = 0.0
         if raw.size and self._peak_db < -75.0:
+            # macOS delivers silence (no error) when the app has no microphone permission.
+            allowed = ("TinyASR Dictation (or the terminal it runs from) is allowed in System Settings → Privacy & "
+                       "Security → Microphone") if IS_MACOS else "Windows allows desktop apps to use the microphone"
             self.warnings.append("The recording is silent. Check that the right microphone is selected, that it is "
-                                 "not muted, and that Windows allows desktop apps to use the microphone.")
+                                 f"not muted, and that {allowed}.")
         return prepare_for_engine(raw, self._rate)
 
     def cancel(self) -> None:

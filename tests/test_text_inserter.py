@@ -1,13 +1,14 @@
 """Clipboard + insertion tests, including a real end-to-end paste into a separate top-level window."""
 
 import os
+import sys
 
 import pytest
 
 from app.core.text_inserter import PASTE_SEQUENCE, TargetWindow, TextInserter, capture_target
-from app.utils import win32
+from app.utils.system import api as win32
 from app.utils.text_utils import postprocess, to_standard_uzbek_latin
-from tests.conftest import desktop, pump, wait_until
+from tests.conftest import desktop, needs_accessibility, pump, wait_until
 
 SAMPLES = [
     "Salom! Oʻzbekiston, gʻalaba, oʻqituvchi — so'z",           # Uzbek Latin (okina + ascii)
@@ -26,6 +27,7 @@ def test_clipboard_unicode_roundtrip(text):
 def test_paste_sequence_never_contains_enter():
     vks = [vk for vk, _ in PASTE_SEQUENCE]
     assert 0x0D not in vks
+    assert 0x24 not in vks and 0x4C not in vks  # macOS Return / keypad Enter
     assert vks == [win32.VK_CONTROL, win32.VK_V, win32.VK_V, win32.VK_CONTROL]
 
 
@@ -51,6 +53,7 @@ def test_uzbek_latin_normalization():
 
 # ---------------- end-to-end on the real desktop ----------------
 @desktop
+@needs_accessibility
 @pytest.mark.parametrize("text", SAMPLES)
 def test_end_to_end_paste_into_other_window(qapp, text):
     """Target = a real top-level Qt window. Steps: focus elsewhere → insert → text appears, no newline (no Enter)."""
@@ -64,7 +67,9 @@ def test_end_to_end_paste_into_other_window(qapp, text):
     editor.raise_()
     editor.setFocus()
     pump(qapp, 0.3)
-    target = TargetWindow(int(editor.winId()), editor.windowTitle(), "python.exe")
+    # Windows targets a window handle; macOS targets the frontmost application (this process).
+    handle = os.getpid() if sys.platform == "darwin" else int(editor.winId())
+    target = TargetWindow(handle, editor.windowTitle(), "python.exe")
     assert target.exists()
 
     win32.set_clipboard_text("previous clipboard")

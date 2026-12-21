@@ -1,6 +1,6 @@
 # TinyASR Dictation
 
-**Offline Uzbek voice typing for Windows.** Press a hotkey, speak, and watch your words appear live in a small
+**Offline Uzbek voice typing for Windows and macOS (Apple Silicon M1/M2/M3/M4).** Press a hotkey, speak, and watch your words appear live in a small
 overlay. Press the hotkey again, and the text is typed into Telegram or any other app you were writing in.
 
 <p align="center"><img src="docs/overlay.png" alt="The dictation overlay: idle, listening, live text, finishing, error" width="300"></p>
@@ -20,7 +20,7 @@ overlay. Press the hotkey again, and the text is typed into Telegram or any othe
 
 **Requirements:** Windows 10 or 11 (64-bit), a microphone, and about 300 MB of disk space. No other software needed.
 
-1. Go to the [**Releases**](../../releases/latest) page and download **`TinyASRDictation-Setup-x.y.z-x64.exe`**.
+1. Go to the [**Releases**](../../releases) page and download **`TinyASRDictation-Setup-x.y.z-x64.exe`** from the newest release that has it.
 2. Run it.
    - Windows may show *"Windows protected your PC"* because the installer isn't code-signed. Click **More info** →
      **Run anyway**.
@@ -39,6 +39,26 @@ The Uzbek speech model is included, so it works right away, even offline.
 If the overlay says *microphone access was denied*, open **Windows Settings → Privacy & security → Microphone** and
 turn on both **Microphone access** and **Let desktop apps access your microphone**.
 
+### macOS (Apple Silicon)
+
+**Requirements:** macOS 11 Big Sur or newer on an Apple Silicon Mac (M1 or later), a microphone, about 300 MB of disk
+space.
+
+1. Download **`TinyASRDictation-x.y.z-macos-arm64.dmg`** from [**Releases**](../../releases/latest), open it and drag
+   **TinyASR Dictation** to **Applications**.
+2. The app isn't notarized by Apple, so the first time **right-click it → Open → Open** (or allow it in
+   **System Settings → Privacy & Security**).
+3. A 🎤 microphone icon appears in the **menu bar**. The app has no Dock icon.
+4. Give it two permissions when macOS asks (or later in **System Settings → Privacy & Security**):
+   - **Microphone**: to hear you.
+   - **Accessibility**: for the global shortcut and to type the text into other apps. The shortcuts start working
+     a moment after you turn it on, no restart needed.
+
+On a Mac, the shortcuts are **Ctrl + Option + Space** (start / finish) and **Ctrl + Option + Enter** (finish). The
+text is pasted with **Cmd + V**. Everything else works the same as on Windows.
+
+> Building it yourself: `scripts/build_macos.sh` (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#macos-apple-silicon)).
+
 ---
 
 ## How to use
@@ -50,8 +70,8 @@ turn on both **Microphone access** and **Let desktop apps access your microphone
 
 | Shortcut | What it does |
 |---|---|
-| **Ctrl + Win + Space** | Start dictating / finish and type the text |
-| **Ctrl + Win + Enter** | Also finishes and types the text |
+| **Ctrl + Win + Space** (Mac: **Ctrl + Option + Space**) | Start dictating / finish and type the text |
+| **Ctrl + Win + Enter** (Mac: **Ctrl + Option + Enter**) | Also finishes and types the text |
 | **Esc** | Cancel while dictating (nothing is typed) |
 
 **Tips**
@@ -80,7 +100,11 @@ turn on both **Microphone access** and **Let desktop apps access your microphone
 | Letters like ö, ğ, ş appear | Turn on Settings → Recognition → **Standard Uzbek Latin spelling**. |
 | Recognition feels slow | Settings → Recognition: lower **beam width** to 1–2. Avoid the **AUTO** language, which tries every language. |
 
-Logs (useful for bug reports) are in `%LOCALAPPDATA%\TinyASRDictation\logs\`. Audio is never saved or logged.
+| Mac: the shortcut does nothing / the text isn't typed | Turn on TinyASR Dictation in **System Settings → Privacy & Security → Accessibility**. After updating the app, turn it off and on again there. |
+| Mac: "The recording is silent" | Allow it in **System Settings → Privacy & Security → Microphone**. |
+
+Logs (useful for bug reports) are in `%LOCALAPPDATA%\TinyASRDictation\logs\` (Mac: `~/Library/Logs/TinyASRDictation/`).
+Audio is never saved or logged.
 
 ---
 

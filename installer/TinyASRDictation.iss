@@ -1,9 +1,9 @@
 ; Inno Setup script for TinyASR Dictation (Windows x64).
-; Build: scripts\build_installer.ps1  (or: ISCC.exe /DAppVersion=1.0.0 installer\TinyASRDictation.iss)
+; Build: scripts\build_installer.ps1  (or: ISCC.exe /DAppVersion=1.1.0 installer\TinyASRDictation.iss)
 ; Input: the PyInstaller one-folder build in dist\TinyASRDictation (from scripts\build_windows.ps1).
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 #define AppName "TinyASR Dictation"
 #define AppExe "TinyASRDictation.exe"

@@ -5,7 +5,8 @@ from __future__ import annotations
 import copy
 import os
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QPushButton,
     QSpinBox, QTabWidget, QVBoxLayout, QWidget,
@@ -17,11 +18,18 @@ from app.core.hotkey_manager import HotkeyParseError, parse_hotkey
 from app.ui import theme
 from app.utils import paths
 
-HOTKEY_PRESETS = {
-    "toggle_record": ["Ctrl+Win+Space", "Ctrl+Alt+Space", "Ctrl+Shift+Space", "Ctrl+Alt+D", "F9", "Pause"],
-    "insert": ["Ctrl+Win+Enter", "Ctrl+Alt+Enter", "Ctrl+Shift+Enter", "Ctrl+Alt+I", "F10"],
-    "cancel": ["Esc", "Ctrl+Alt+Esc", "Ctrl+Alt+X"],
-}
+if paths.IS_MACOS:
+    HOTKEY_PRESETS = {
+        "toggle_record": ["Ctrl+Opt+Space", "Ctrl+Shift+Space", "Opt+Space", "Cmd+Shift+D", "F5", "F13"],
+        "insert": ["Ctrl+Opt+Enter", "Ctrl+Shift+Enter", "Opt+Enter", "Cmd+Shift+I", "F6", "F14"],
+        "cancel": ["Esc", "Ctrl+Opt+Esc", "Ctrl+Opt+X"],
+    }
+else:
+    HOTKEY_PRESETS = {
+        "toggle_record": ["Ctrl+Win+Space", "Ctrl+Alt+Space", "Ctrl+Shift+Space", "Ctrl+Alt+D", "F9", "Pause"],
+        "insert": ["Ctrl+Win+Enter", "Ctrl+Alt+Enter", "Ctrl+Shift+Enter", "Ctrl+Alt+I", "F10"],
+        "cancel": ["Esc", "Ctrl+Alt+Esc", "Ctrl+Alt+X"],
+    }
 ACTION_LABELS = {"toggle_record": "Start / stop recording", "insert": "Insert recognized text",
                  "cancel": "Cancel (while recording)"}
 
@@ -44,10 +52,13 @@ class SettingsWindow(QDialog):
         for code in (languages or ["uz-Latn", "uz-Cyrl", "uz-Latin-Russian", "en"]) + ["auto"]:
             self.language.addItem(LANGUAGE_LABELS.get(code, code), code)
         self.language.setCurrentIndex(max(0, self.language.findData(self.cfg.language)))
-        self.start_with_windows = QCheckBox("Start TinyASR Dictation when I sign in to Windows")
+        system = "macOS" if paths.IS_MACOS else "Windows"
+        self.start_with_windows = QCheckBox(f"Start TinyASR Dictation when I sign in to {system}")
         self.start_with_windows.setChecked(self.cfg.start_with_windows)
         if not paths.is_frozen():
-            self.start_with_windows.setToolTip("Applies to the installed .exe build only (not when run from source).")
+            build = ".app" if paths.IS_MACOS else ".exe"
+            self.start_with_windows.setToolTip(f"Applies to the installed {build} build only (not when run from "
+                                               "source).")
         self.show_on_start = QCheckBox("Show the dictation window on start")
         self.show_on_start.setChecked(self.cfg.show_window_on_start)
         gf.addRow("Language:", self.language)
@@ -132,8 +143,14 @@ class SettingsWindow(QDialog):
         self.allow_override.setChecked(self.cfg.allow_reserved_hotkey_override)
         self.allow_override.setToolTip("Ctrl+Win+Space (input language) and Ctrl+Win+Enter (Narrator) are reserved by "
                                        "Windows. With this option, TinyASR Dictation takes them over while it runs.")
-        hint = QLabel("Type a shortcut such as Ctrl+Alt+Space, or pick one from the list. "
-                      "Modifiers: Ctrl, Alt, Shift, Win.")
+        if paths.IS_MACOS:
+            self.allow_override.setVisible(False)  # macOS: every shortcut goes through the event tap
+            hint = QLabel("Type a shortcut such as Ctrl+Opt+Space, or pick one from the list. "
+                          "Modifiers: Ctrl, Opt, Shift, Cmd. Global shortcuts need the Accessibility permission "
+                          "(System Settings → Privacy & Security → Accessibility).")
+        else:
+            hint = QLabel("Type a shortcut such as Ctrl+Alt+Space, or pick one from the list. "
+                          "Modifiers: Ctrl, Alt, Shift, Win.")
         hint.setWordWrap(True)
         hint.setObjectName("Muted")
         self.hotkey_error = QLabel()
@@ -157,7 +174,7 @@ class SettingsWindow(QDialog):
         self.log_level.addItems(["INFO", "DEBUG", "WARNING"])
         self.log_level.setCurrentText(self.cfg.log_level)
         open_logs = QPushButton("Open data folder")
-        open_logs.clicked.connect(lambda: os.startfile(paths.user_data_dir()))  # noqa: S606 (local folder)
+        open_logs.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(paths.user_data_dir()))))
         privacy = QLabel("TinyASR Dictation works fully offline: no cloud services, no telemetry, no audio uploads. "
                          "Network access is used only when you download models.")
         privacy.setWordWrap(True)

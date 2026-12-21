@@ -1,8 +1,12 @@
 # Runtime
 numpy>=1.26
 PySide6>=6.6
-sounddevice>=0.4.6      # bundles PortAudio for Windows
+sounddevice>=0.4.6      # bundles PortAudio for Windows and macOS
 soundfile>=0.12         # WAV/FLAC reading for --transcribe and tests (optional at runtime)
+# macOS: global hotkeys (Quartz event tap), paste (CGEvent), clipboard (NSPasteboard), Accessibility checks
+pyobjc-framework-Quartz>=10; sys_platform == "darwin"
+pyobjc-framework-Cocoa>=10; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=10; sys_platform == "darwin"
 
 # Development / packaging
 pytest>=8

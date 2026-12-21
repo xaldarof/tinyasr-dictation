@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from app.core.state import AppState
 from app.ui import theme
+from app.utils.paths import IS_MACOS
 
 
 class Tray(QObject):
@@ -20,7 +21,8 @@ class Tray(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._icons = {
-            AppState.IDLE: theme.mic_icon(theme.ACCENT),
+            # macOS menu bar: a monochrome template icon that follows the light/dark menu bar while idle.
+            AppState.IDLE: theme.menubar_icon() if IS_MACOS else theme.mic_icon(theme.ACCENT),
             AppState.RECORDING: theme.mic_icon(theme.RECORD),
             AppState.PROCESSING: theme.mic_icon(theme.ACCENT, dot=theme.PROCESS),
             AppState.RESULT: theme.mic_icon(theme.ACCENT, dot=theme.OK),
@@ -33,7 +35,7 @@ class Tray(QObject):
         self.record_action = QAction("Start recording", menu)
         self.settings_action = QAction("Settings…", menu)
         self.models_action = QAction("Model management…", menu)
-        self.exit_action = QAction("Exit", menu)
+        self.exit_action = QAction("Quit TinyASR Dictation" if IS_MACOS else "Exit", menu)
         menu.addAction(self.open_action)
         menu.addAction(self.record_action)
         menu.addSeparator()
@@ -69,5 +71,7 @@ class Tray(QObject):
                                   QSystemTrayIcon.Warning if error else QSystemTrayIcon.Information, ms)
 
     def _activated(self, reason) -> None:
+        if IS_MACOS:  # a click on a menu bar icon opens its menu ("Open window" is the first entry)
+            return
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
             self.open_requested.emit()

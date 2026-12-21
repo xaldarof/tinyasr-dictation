@@ -2,14 +2,15 @@
 
 Threading model
 * GUI thread: this controller and all widgets.
-* hotkeys thread: Win32 message loop (RegisterHotKey / keyboard hook) → ``_sig_hotkey`` (queued signal).
+* hotkeys thread: Win32 message loop (RegisterHotKey / keyboard hook), or on macOS a CFRunLoop with a Quartz event
+  tap → ``_sig_hotkey`` (queued signal).
 * PortAudio thread: audio callback → recorder buffers + live session queue; recorder events → ``_sig_recorder_event``.
 * asr-worker thread: model loading + live session + inference → ``_sig_live`` / ``_sig_recognized`` / ``_sig_error`` /
   ``_sig_loaded``.
 
 Flow: hotkey → record while the overlay shows the text live → hotkey again → the session's final text is pasted into
 the window that had focus (the overlay never takes focus).
-* short-lived insert thread: focus switch + clipboard + Ctrl+V → ``_sig_inserted``.
+* short-lived insert thread: focus switch + clipboard + Ctrl+V (Cmd+V on macOS) → ``_sig_inserted``.
 """
 
 from __future__ import annotations
@@ -72,6 +73,13 @@ class Application(QObject):
         self.recognizer = SpeechRecognizer(self._recognizer_options())
         self.hotkeys = HotkeyManager(self._sig_hotkey.emit, allow_hook=config.allow_reserved_hotkey_override)
 
+        # macOS: global hotkeys and pasting need the Accessibility permission. While it is missing, check every
+        # 2 s and register the hotkeys as soon as the user grants it (no restart needed).
+        self._ax_timer = QTimer(self)
+        self._ax_timer.setInterval(2000)
+        self._ax_timer.timeout.connect(self._check_accessibility)
+        self._ax_prompted = False
+
         self._meter = QTimer(self)
         self._meter.setInterval(50)
         self._meter.timeout.connect(self._update_meter)
@@ -127,7 +135,14 @@ class Application(QObject):
         overrides = [s.message for s in statuses if s.ok and s.backend == "hook"]
         for m in overrides:
             log.info(m)
-        if problems:
+        if problems and paths.IS_MACOS and not self._accessibility_ok():
+            self.tray.notify("Allow Accessibility access",
+                             "TinyASR Dictation needs it for global shortcuts and for typing the text. Open System "
+                             "Settings → Privacy & Security → Accessibility and turn on TinyASR Dictation.",
+                             error=True, ms=10000)
+            log.warning("Accessibility permission missing: hotkeys and pasting are disabled until it is granted")
+            self._ax_timer.start()
+        elif problems:
             self.tray.notify("Hotkey conflict", "\n".join(problems), error=True, ms=8000)
             log.warning("Hotkey problems: %s", problems)
         toggle = self.hotkey_status.get("toggle_record")
@@ -136,6 +151,24 @@ class Application(QObject):
                                      insert.hotkey.text if insert and insert.ok else "")
         if self.sm.state == AppState.RECORDING:
             self._enable_cancel_hotkey(True)
+
+    def _accessibility_ok(self) -> bool:
+        from app.utils import macos
+
+        trusted = macos.accessibility_trusted(prompt=not self._ax_prompted)  # system dialog once per launch
+        self._ax_prompted = True
+        return trusted
+
+    def _check_accessibility(self) -> None:
+        from app.utils import macos
+
+        if macos.accessibility_trusted():
+            self._ax_timer.stop()
+            log.info("Accessibility permission granted; registering hotkeys")
+            self._apply_hotkeys()
+            toggle = self.hotkey_status.get("toggle_record")
+            if toggle and toggle.ok:
+                self.tray.notify("Ready", f"Press {toggle.hotkey.text} to dictate.")
 
     def _enable_cancel_hotkey(self, on: bool) -> None:
         # Esc is registered globally only while recording, so it never steals Esc from other apps otherwise.

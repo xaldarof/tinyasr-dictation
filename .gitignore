@@ -10,3 +10,6 @@ app/engine/models/*.tzf
 app/engine/models/*.onnx
 app/engine/models/*.tpar
 app/engine/native/*.dll
+
+app/engine/native/*.dylib
+app/engine/native/*.so

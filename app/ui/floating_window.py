@@ -14,6 +14,7 @@ click-through, so the mouse reaches the window underneath as if the overlay was 
 from __future__ import annotations
 
 import os
+import sys
 import re
 from collections import deque
 
@@ -114,7 +115,7 @@ class _Line(QWidget):
     def __init__(self):
         super().__init__()
         f = QFont(self.font())
-        f.setPointSizeF(10)
+        f.setPointSizeF(theme.pt(10))
         self.setFont(f)
         self.setFixedHeight(QFontMetrics(f).height() + 2)
         self.text = ""
@@ -356,12 +357,12 @@ class FloatingWindow(QWidget):
         self.language_changed.emit(self._language)
 
     def _apply_overlay_style(self) -> None:
-        if os.name != "nt" or not self.isVisible():
+        if (os.name != "nt" and sys.platform != "darwin") or not self.isVisible():
             return
         click_through = self.state in (AppState.RECORDING, AppState.PROCESSING)
         try:
-            from app.utils import win32
-            win32.set_overlay_style(int(self.winId()), click_through)
+            from app.utils.system import api
+            api.set_overlay_style(int(self.winId()), click_through)
             self._click_through = click_through
         except Exception:  # pragma: no cover - cosmetic
             pass

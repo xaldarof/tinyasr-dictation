@@ -1,4 +1,4 @@
-"""User configuration persisted as JSON in %LOCALAPPDATA%\\TinyASRDictation\\config.json."""
+"""User configuration persisted as JSON in the user data folder (see ``app.utils.paths.user_data_dir``)."""
 
 from __future__ import annotations
 
@@ -22,11 +22,29 @@ LANGUAGE_LABELS = {
 }
 
 
+# macOS: Ctrl+Cmd+Space opens Emoji & Symbols, so the Mac defaults use Ctrl+Opt (the event tap takes them over
+# from the "next input source" shortcut, which most people never use).
+DEFAULT_TOGGLE = "Ctrl+Opt+Space" if paths.IS_MACOS else "Ctrl+Win+Space"
+DEFAULT_INSERT = "Ctrl+Opt+Enter" if paths.IS_MACOS else "Ctrl+Win+Enter"
+
+
 @dataclass
 class Hotkeys:
-    toggle_record: str = "Ctrl+Win+Space"
-    insert: str = "Ctrl+Win+Enter"
+    toggle_record: str = DEFAULT_TOGGLE
+    insert: str = DEFAULT_INSERT
     cancel: str = "Esc"  # only active globally while recording; in the result window via a local shortcut
+
+
+def _apple_performance_cores() -> int:
+    """Performance cores of an Apple Silicon Mac (M1: 4, M1 Pro/Max: 8 ...); 0 if unknown."""
+    try:
+        import subprocess
+
+        out = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.perflevel0.physicalcpu"], capture_output=True, text=True,
+                             timeout=2)
+        return int(out.stdout.strip() or 0)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0
 
 
 @dataclass
@@ -54,6 +72,10 @@ class Config:
         if self.threads > 0:
             return self.threads
         # The engine docs: use the cores of the fastest cluster. Hybrid Intel CPUs: stay within P-cores.
+        if paths.IS_MACOS:
+            perf = _apple_performance_cores()
+            if perf:
+                return max(1, min(4, perf))
         return max(1, min(4, (os.cpu_count() or 2) // 2))
 
     # -- persistence --

@@ -82,6 +82,56 @@ Flags: `-SkipNative`, `-NoModels` (smaller zip; models are downloaded on first r
 
 Run from source without packaging: `.venv\Scripts\python -m app.main`
 
+
+### Option D: macOS (Apple Silicon M1/M2/M3/M4)
+
+Requirements: macOS 11+, Python 3.11+ (`brew install python@3.12`), Rust (stable, via `rustup`), Xcode Command Line
+Tools (`xcode-select --install`), git.
+
+```bash
+git clone https://github.com/xaldarof/tinyasr-dictation.git && cd tinyasr-dictation
+scripts/build_macos.sh
+# → dist/TinyASR Dictation.app, dist/TinyASRDictation-macos-arm64.zip, dist/TinyASRDictation-1.1.0-macos-arm64.dmg
+```
+
+| Step | Command |
+|---|---|
+| Python venv + dependencies (adds PyObjC on macOS) | `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt` |
+| Native engine (`libtinyasr.dylib`, pinned upstream commit) | `scripts/build_native.sh [--arch arm64\|x86_64\|universal]` |
+| Download + verify models | `.venv/bin/python scripts/download_models.py` |
+| Tests | `.venv/bin/python -m pytest tests` |
+| Package | PyInstaller `.app` (menu bar app: `LSUIElement`, microphone usage text), ad-hoc signed, `.zip` + `.dmg` |
+
+Flags: `--skip-native`, `--no-models`, `--skip-tests`, `--python python3.12`.
+
+Run from source: `.venv/bin/python -m app.main`. The *terminal* then needs the Microphone and Accessibility
+permissions, because macOS gives them to the app that started Python.
+
+How the Windows pieces map to macOS:
+
+| Windows | macOS |
+|---|---|
+| `tinyasr.dll` (MSVC, AVX2/AVX-512/VNNI kernels) | `libtinyasr.dylib` (NEON; `sdot` / `i8mm` kernels chosen at runtime on M2+) |
+| `RegisterHotKey` + `WH_KEYBOARD_LL` hook (`app/core/hotkey_manager.py`) | Quartz event tap on its own CFRunLoop thread (`app/core/hotkey_manager_mac.py`); swallows the shortcut, ignores the app's own Cmd+V |
+| `SendInput` Ctrl+V, `SetForegroundWindow` (`app/utils/win32.py`) | `CGEventPost` Cmd+V, `NSRunningApplication.activate` (`app/utils/macos.py`); the target is the frontmost *app* |
+| `CF_UNICODETEXT`, excluded from clipboard history | `NSPasteboard`, marked `org.nspasteboard.ConcealedType` / `TransientType` for clipboard managers |
+| `WS_EX_NOACTIVATE` / `WS_EX_TRANSPARENT` overlay | accessory app (no Dock icon), `NSWindow.ignoresMouseEvents`, status-window level, on all Spaces |
+| HKCU `Run` key | `~/Library/LaunchAgents/uz.tinyasr.dictation.plist` (packaged app only) |
+| `%LOCALAPPDATA%\TinyASRDictation\` | `~/Library/Application Support/TinyASRDictation/`, logs in `~/Library/Logs/TinyASRDictation/` |
+| Ctrl+Win+Space / Ctrl+Win+Enter | Ctrl+Opt+Space / Ctrl+Opt+Enter (Ctrl+Cmd+Space is the emoji picker). Specs accept `Cmd`/`Win` and `Opt`/`Alt`. |
+
+Permissions: **Accessibility** is needed for the event tap and for posting Cmd+V. While it is missing, the app shows
+a notification, opens the system prompt once, and checks every 2 s, registering the hotkeys as soon as it is
+granted. **Microphone**: macOS records silence (no error) without it, so the "recording is silent" warning names the
+setting. The build is signed ad hoc, so macOS sees every rebuild as a new app: turn its Accessibility entry off and on
+again after reinstalling.
+
+Measured on an M1 (4 threads, beam 4): **48–62× realtime** on the FLEURS samples, model load 0.1–0.2 s, the same
+transcripts as on Windows.
+
+Tests on macOS: the Windows-only hotkey tests skip themselves; the event-tap and end-to-end paste tests run when the
+terminal has the Accessibility permission, and skip otherwise.
+
 ---
 
 ## Usage

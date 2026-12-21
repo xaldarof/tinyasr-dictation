@@ -26,10 +26,12 @@ from typing import Callable, Iterable, Optional, Sequence
 
 import numpy as np
 
+from app.utils import paths
+
 log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16_000  # Hz, required by the engine (header: "mono float, 16 kHz, [-1, 1]")
-DLL_NAME = "tinyasr.dll"
+DLL_NAME = paths.LIBRARY_NAME
 _ERR_LEN = 1024
 
 

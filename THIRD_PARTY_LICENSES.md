@@ -6,7 +6,7 @@ must make the complete corresponding source code available under the same licens
 
 | Component | Used for | License | Source |
 |---|---|---|---|
-| **TinyASR engine** (`tinyasr.dll`, built from upstream commit `fcb04d3`) | Speech recognition | **GPL-3.0-or-later** | https://github.com/dkaraush/tinyasr |
+| **TinyASR engine** (`tinyasr.dll` / `libtinyasr.dylib`, built from upstream commit `fcb04d3`) | Speech recognition | **GPL-3.0-or-later** | https://github.com/dkaraush/tinyasr |
 | **TinyASR Uzbek model** (`uz.tzf`) | Uzbek recognizer (uz-Latn, uz-Cyrl, uz-Latin-Russian, en) | **GPL-3.0-or-later** (upstream: "tinyasr, including the model files in `models/`, is licensed under GPL-3.0-or-later") | https://github.com/dkaraush/tinyasr/tree/main/models |
 | TinyASR paragraph model (`tinypar.tpar`) | Optional line/paragraph breaks | GPL-3.0-or-later | same |
 | Silero VAD (`silero_vad.onnx`, shipped in the TinyASR repo) | Voice activity detection inside the engine | MIT | https://github.com/snakers4/silero-vad |
@@ -15,6 +15,7 @@ must make the complete corresponding source code available under the same licens
 | NumPy | Audio processing | BSD-3-Clause | https://numpy.org |
 | python-sounddevice + PortAudio | Microphone capture | MIT / PortAudio (MIT-style) | https://github.com/spatialaudio/python-sounddevice |
 | python-soundfile + libsndfile | WAV/FLAC reading (`--transcribe`) | BSD-3-Clause / LGPL-2.1-or-later | https://github.com/bastibe/python-soundfile |
+| PyObjC (macOS only) | Hotkeys, paste, clipboard, Accessibility checks | MIT | https://github.com/ronaldoussoren/pyobjc |
 | PyInstaller bootloader | Packaging | GPL-2.0-or-later with bootloader exception | https://pyinstaller.org |
 
 ## Model training data and attribution

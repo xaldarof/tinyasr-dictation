@@ -59,7 +59,7 @@ def wait_until(app, cond, timeout: float = 5.0) -> bool:
 @pytest.fixture(scope="session", autouse=True)
 def _preserve_user_clipboard():
     """Tests write to the clipboard; put the user's text back afterwards."""
-    from app.utils import win32
+    from app.utils.system import api as win32
 
     try:
         saved = win32.get_clipboard_text()
@@ -77,3 +77,21 @@ def _preserve_user_clipboard():
 #   set TINYASR_SKIP_DESKTOP_TESTS=1
 desktop = pytest.mark.skipif(os.environ.get("TINYASR_SKIP_DESKTOP_TESTS") == "1",
                              reason="desktop-interactive test skipped (TINYASR_SKIP_DESKTOP_TESTS=1)")
+
+windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows-only")
+macos_only = pytest.mark.skipif(sys.platform != "darwin", reason="macOS-only")
+
+
+def accessibility_trusted() -> bool:
+    """macOS: may this process post key events / install an event tap? Always True elsewhere."""
+    if sys.platform != "darwin":
+        return True
+    from app.utils import macos
+
+    return macos.accessibility_trusted()
+
+
+# macOS tests that post key events need the Accessibility permission for the terminal / Python running pytest.
+needs_accessibility = pytest.mark.skipif(
+    not accessibility_trusted(),
+    reason="needs Accessibility permission (System Settings → Privacy & Security → Accessibility) for this terminal")
